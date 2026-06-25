@@ -1,0 +1,1254 @@
+import { useState, useEffect, useRef } from "react";
+
+// ─── DESIGN TOKENS ───────────────────────────────────────────────────────────
+const C = {
+  bg: "#09090F",
+  surface: "#111118",
+  card: "#16161F",
+  cardBorder: "#1E1E2E",
+  accent: "#7B6EF6",
+  accentDim: "#7B6EF622",
+  accentBorder: "#7B6EF644",
+  green: "#1DD97A",
+  greenDim: "#1DD97A18",
+  red: "#FF4D6D",
+  redDim: "#FF4D6D18",
+  amber: "#F59E0B",
+  amberDim: "#F59E0B18",
+  blue: "#38BDF8",
+  blueDim: "#38BDF818",
+  text: "#F0F0FA",
+  sub: "#7C7F9E",
+  muted: "#2E2E42",
+  mutedText: "#4A4D65",
+};
+
+const catColor = {
+  Food: C.amber, Transport: C.blue, Shopping: "#F472B6",
+  Entertainment: "#A78BFA", Investment: C.green,
+  Rent: C.red, Recharge: C.blue, Other: C.sub,
+};
+const catIcon = {
+  Food: "🍔", Transport: "🚗", Shopping: "🛍️",
+  Entertainment: "🎬", Investment: "📈",
+  Rent: "🏠", Recharge: "📶", Other: "📦",
+};
+
+const CATEGORIES = ["Food", "Transport", "Shopping", "Recharge", "Entertainment", "Investment", "Other"];
+
+const DEMO_TXS = [
+  { id: 1, date: "25 Jun", amount: 100, item: "Chips", category: "Food", type: "Want", merchant: "Local Store", ts: Date.now() - 3600000 },
+  { id: 2, date: "25 Jun", amount: 450, item: "Auto", category: "Transport", type: "Need", merchant: "Rapido", ts: Date.now() - 7200000 },
+  { id: 3, date: "24 Jun", amount: 1200, item: "Groceries", category: "Food", type: "Need", merchant: "BigBasket", ts: Date.now() - 86400000 },
+  { id: 4, date: "24 Jun", amount: 299, item: "Netflix", category: "Entertainment", type: "Want", merchant: "Netflix", ts: Date.now() - 90000000 },
+  { id: 5, date: "23 Jun", amount: 500, item: "Kurta", category: "Shopping", type: "Want", merchant: "Myntra", ts: Date.now() - 172800000 },
+  { id: 6, date: "22 Jun", amount: 2000, item: "SIP", category: "Investment", type: "Investment", merchant: "Zerodha", ts: Date.now() - 259200000 },
+  { id: 7, date: "22 Jun", amount: 350, item: "Biryani", category: "Food", type: "Want", merchant: "Zomato", ts: Date.now() - 262800000 },
+  { id: 8, date: "21 Jun", amount: 8500, item: "Rent", category: "Rent", type: "Need", merchant: "Landlord", ts: Date.now() - 345600000 },
+];
+
+const DEMO_GOALS = [
+  { id: 1, name: "Laptop", target: 50000, saved: 32000, emoji: "💻" },
+  { id: 2, name: "Emergency Fund", target: 100000, saved: 45000, emoji: "🛡️" },
+  { id: 3, name: "New Phone", target: 25000, saved: 8500, emoji: "📱" },
+];
+
+// ─── TINY HELPERS ─────────────────────────────────────────────────────────────
+const fmt = (n) => "₹" + Number(n).toLocaleString("en-IN");
+
+function useTypewriter(text, speed = 28, active = true) {
+  const [displayed, setDisplayed] = useState("");
+  useEffect(() => {
+    if (!active) { setDisplayed(text); return; }
+    setDisplayed("");
+    let i = 0;
+    const iv = setInterval(() => {
+      i++;
+      setDisplayed(text.slice(0, i));
+      if (i >= text.length) clearInterval(iv);
+    }, speed);
+    return () => clearInterval(iv);
+  }, [text, active]);
+  return displayed;
+}
+
+// ─── GLOBAL STYLES ────────────────────────────────────────────────────────────
+const GLOBAL_CSS = `
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: ${C.bg}; font-family: 'Inter', -apple-system, sans-serif; }
+  input, button, textarea { font-family: inherit; }
+  input::placeholder { color: ${C.mutedText}; }
+  ::-webkit-scrollbar { display: none; }
+  @keyframes fadeUp { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:translateY(0); } }
+  @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+  @keyframes slideDown { from { opacity:0; transform:translate(-50%,-20px); } to { opacity:1; transform:translate(-50%,0); } }
+  @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:.35; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes blink { 0%,100% { opacity:1; } 50% { opacity:0; } }
+  .fade-up { animation: fadeUp .4s ease both; }
+  .fade-in { animation: fadeIn .3s ease both; }
+`;
+
+// ─── SHARED COMPONENTS ────────────────────────────────────────────────────────
+
+function BetaBadge() {
+  return (
+    <span style={{
+      background: C.accentDim, border: `1px solid ${C.accentBorder}`,
+      color: C.accent, fontSize: 9, fontWeight: 800, letterSpacing: 1.2,
+      padding: "2px 7px", borderRadius: 20, verticalAlign: "middle",
+    }}>BETA</span>
+  );
+}
+
+function Btn({ children, onClick, variant = "primary", style: sx = {}, disabled = false }) {
+  const base = {
+    border: "none", borderRadius: 14, fontWeight: 700, fontSize: 15,
+    cursor: disabled ? "not-allowed" : "pointer",
+    padding: "14px 20px", width: "100%",
+    transition: "opacity .15s, transform .1s",
+    opacity: disabled ? .5 : 1,
+    ...sx,
+  };
+  const variants = {
+    primary: { background: C.accent, color: "#fff" },
+    ghost: { background: C.card, border: `1px solid ${C.cardBorder}`, color: C.text },
+    danger: { background: C.redDim, border: `1px solid ${C.red}44`, color: C.red },
+  };
+  return (
+    <button onClick={disabled ? undefined : onClick} style={{ ...base, ...variants[variant] }}>
+      {children}
+    </button>
+  );
+}
+
+function Input({ label, ...props }) {
+  return (
+    <div style={{ marginBottom: 12 }}>
+      {label && <div style={{ color: C.sub, fontSize: 12, fontWeight: 600, marginBottom: 6, letterSpacing: .3 }}>{label}</div>}
+      <input style={{
+        width: "100%", background: C.card, border: `1px solid ${C.cardBorder}`,
+        borderRadius: 12, padding: "13px 14px", color: C.text, fontSize: 15, outline: "none",
+        transition: "border-color .2s",
+      }}
+        onFocus={e => e.target.style.borderColor = C.accent}
+        onBlur={e => e.target.style.borderColor = C.cardBorder}
+        {...props}
+      />
+    </div>
+  );
+}
+
+function Card({ children, style: sx = {}, glow = false }) {
+  return (
+    <div style={{
+      background: C.card, borderRadius: 18,
+      border: `1px solid ${glow ? C.accentBorder : C.cardBorder}`,
+      boxShadow: glow ? `0 0 24px ${C.accentDim}` : "none",
+      padding: 16,
+      ...sx,
+    }}>{children}</div>
+  );
+}
+
+function Tag({ children, color }) {
+  return (
+    <span style={{
+      fontSize: 10, fontWeight: 700, padding: "3px 8px", borderRadius: 20,
+      background: color + "22", color, letterSpacing: .3,
+    }}>{children}</span>
+  );
+}
+
+function ScoreRing({ score = 74 }) {
+  const r = 34, circ = 2 * Math.PI * r;
+  const fill = (score / 100) * circ;
+  const color = score > 70 ? C.green : score > 45 ? C.amber : C.red;
+  return (
+    <div style={{ position: "relative", width: 84, height: 84, flexShrink: 0 }}>
+      <svg width={84} height={84} style={{ transform: "rotate(-90deg)" }}>
+        <circle cx={42} cy={42} r={r} fill="none" stroke={C.muted} strokeWidth={6} />
+        <circle cx={42} cy={42} r={r} fill="none" stroke={color} strokeWidth={6}
+          strokeDasharray={`${fill} ${circ}`} strokeLinecap="round"
+          style={{ transition: "stroke-dasharray 1.2s ease" }} />
+      </svg>
+      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ color, fontSize: 19, fontWeight: 900, lineHeight: 1 }}>{score}</div>
+        <div style={{ color: C.sub, fontSize: 9, fontWeight: 700, letterSpacing: .5, marginTop: 2 }}>SCORE</div>
+      </div>
+    </div>
+  );
+}
+
+function ProgressBar({ pct, color = C.accent, height = 7 }) {
+  return (
+    <div style={{ background: C.muted, borderRadius: height, height, overflow: "hidden" }}>
+      <div style={{
+        width: `${Math.min(pct, 100)}%`, height: "100%",
+        background: `linear-gradient(90deg, ${color}, ${color}BB)`,
+        borderRadius: height, transition: "width 1s ease",
+      }} />
+    </div>
+  );
+}
+
+function Spinner() {
+  return (
+    <div style={{
+      width: 18, height: 18, border: `2px solid ${C.accentBorder}`,
+      borderTopColor: C.accent, borderRadius: "50%",
+      animation: "spin .7s linear infinite", display: "inline-block",
+    }} />
+  );
+}
+
+// ─── BOTTOM NAV ───────────────────────────────────────────────────────────────
+function BottomNav({ active, setActive }) {
+  const tabs = [
+    { id: "home", label: "Home", icon: <HomeIcon /> },
+    { id: "analytics", label: "Insights", icon: <InsightIcon /> },
+    { id: "goals", label: "Goals", icon: <GoalIcon /> },
+    { id: "coach", label: "Coach", icon: <CoachIcon /> },
+  ];
+  return (
+    <div style={{
+      position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)",
+      width: "100%", maxWidth: 430, background: C.surface,
+      borderTop: `1px solid ${C.cardBorder}`,
+      display: "flex", zIndex: 200, paddingBottom: 12,
+    }}>
+      {tabs.map(t => (
+        <button key={t.id} onClick={() => setActive(t.id)} style={{
+          flex: 1, background: "none", border: "none", cursor: "pointer",
+          display: "flex", flexDirection: "column", alignItems: "center",
+          gap: 3, paddingTop: 10,
+          color: active === t.id ? C.accent : C.mutedText,
+          transition: "color .2s",
+        }}>
+          <span style={{ fontSize: 20, lineHeight: 1 }}>{t.icon}</span>
+          <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: .3 }}>{t.label}</span>
+          {active === t.id && (
+            <div style={{ width: 20, height: 2, background: C.accent, borderRadius: 2, marginTop: 1 }} />
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function HomeIcon() { return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 01-1 1H4a1 1 0 01-1-1V9.5z" /><path d="M9 21V12h6v9" /></svg>; }
+function InsightIcon() { return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12" /></svg>; }
+function GoalIcon() { return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" /></svg>; }
+function CoachIcon() { return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" /></svg>; }
+
+// ─── NOTIFICATION BANNER ──────────────────────────────────────────────────────
+function TxNotification({ tx, onAnswer, onDismiss }) {
+  return (
+    <div style={{
+      position: "fixed", top: 16, left: "50%", transform: "translate(-50%,0)",
+      width: "calc(100% - 32px)", maxWidth: 390,
+      background: "#1A1A2E", border: `1px solid ${C.accentBorder}`,
+      borderRadius: 20, padding: 16, zIndex: 999,
+      boxShadow: `0 8px 40px #00000060, 0 0 0 1px ${C.accentBorder}`,
+      animation: "slideDown .35s cubic-bezier(.34,1.56,.64,1)",
+    }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
+        <div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+            <div style={{ width: 8, height: 8, borderRadius: "50%", background: C.green, boxShadow: `0 0 6px ${C.green}` }} />
+            <span style={{ color: C.sub, fontSize: 11, fontWeight: 700, letterSpacing: .8 }}>TRANSACTION DETECTED</span>
+          </div>
+          <div style={{ color: C.text, fontSize: 22, fontWeight: 900 }}>{fmt(tx.amount)}</div>
+          <div style={{ color: C.sub, fontSize: 12, marginTop: 2 }}>via UPI · {tx.merchant}</div>
+        </div>
+        <button onClick={onDismiss} style={{ background: C.muted, border: "none", borderRadius: 8, width: 28, height: 28, cursor: "pointer", color: C.sub, fontSize: 16, display: "flex", alignItems: "center", justifyContent: "center" }}>×</button>
+      </div>
+      <div style={{ color: C.sub, fontSize: 13, marginBottom: 10 }}>What did you buy?</div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        {CATEGORIES.map(c => (
+          <button key={c} onClick={() => onAnswer(c)} style={{
+            background: C.muted, border: `1px solid ${C.cardBorder}`,
+            borderRadius: 20, color: C.text, fontSize: 12, fontWeight: 600,
+            padding: "6px 13px", cursor: "pointer",
+            transition: "background .15s, border-color .15s",
+          }}
+            onMouseEnter={e => { e.target.style.background = C.accent; e.target.style.borderColor = C.accent; }}
+            onMouseLeave={e => { e.target.style.background = C.muted; e.target.style.borderColor = C.cardBorder; }}
+          >{c}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── SPLASH SCREEN ────────────────────────────────────────────────────────────
+function SplashScreen({ onDone }) {
+  const [phase, setPhase] = useState(0);
+  useEffect(() => {
+    const t1 = setTimeout(() => setPhase(1), 400);
+    const t2 = setTimeout(() => setPhase(2), 1000);
+    const t3 = setTimeout(() => onDone(), 2400);
+    return () => [t1, t2, t3].forEach(clearTimeout);
+  }, []);
+
+  return (
+    <div style={{
+      position: "fixed", inset: 0, background: C.bg,
+      display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+      zIndex: 1000, gap: 16,
+    }}>
+      <div style={{
+        width: 72, height: 72, borderRadius: 22,
+        background: `linear-gradient(135deg, ${C.accent}, #38BDF8)`,
+        display: "flex", alignItems: "center", justifyContent: "center",
+        fontSize: 34,
+        opacity: phase >= 1 ? 1 : 0, transform: phase >= 1 ? "scale(1)" : "scale(.6)",
+        transition: "all .5s cubic-bezier(.34,1.56,.64,1)",
+        boxShadow: `0 0 40px ${C.accentDim}`,
+      }}>💸</div>
+      <div style={{
+        textAlign: "center",
+        opacity: phase >= 2 ? 1 : 0, transform: phase >= 2 ? "translateY(0)" : "translateY(10px)",
+        transition: "all .4s ease .1s",
+      }}>
+        <div style={{ color: C.text, fontSize: 24, fontWeight: 900, letterSpacing: -.5 }}>SmartSpend</div>
+        <div style={{ color: C.sub, fontSize: 13, marginTop: 4 }}>Know where every rupee goes</div>
+      </div>
+      <div style={{ position: "absolute", bottom: 40, display: "flex", alignItems: "center", gap: 8 }}>
+        <Spinner />
+        <span style={{ color: C.mutedText, fontSize: 12 }}>Loading...</span>
+      </div>
+    </div>
+  );
+}
+
+// ─── ONBOARDING SCREENS ───────────────────────────────────────────────────────
+const SLIDES = [
+  {
+    emoji: "📲",
+    title: "Catches every transaction",
+    body: "SmartSpend reads your bank SMS and UPI alerts the moment they arrive — nothing slips through.",
+    accent: C.accent,
+  },
+  {
+    emoji: "🤔",
+    title: "Asks what you actually bought",
+    body: "A quick tap from your notification shade is all it takes. No merchant guessing, no wrong categories.",
+    accent: C.green,
+  },
+  {
+    emoji: "✦",
+    title: "Your AI financial coach",
+    body: "Forecasts, regret tracking, goal timelines — SmartSpend learns your patterns and helps you spend smarter.",
+    accent: "#A78BFA",
+  },
+];
+
+function OnboardingScreen({ onDone }) {
+  const [slide, setSlide] = useState(0);
+  const s = SLIDES[slide];
+  const isLast = slide === SLIDES.length - 1;
+
+  return (
+    <div style={{
+      minHeight: "100vh", background: C.bg, display: "flex", flexDirection: "column",
+      padding: "60px 28px 48px",
+    }}>
+      {/* Skip */}
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 48 }}>
+        <button onClick={onDone} style={{ background: "none", border: "none", color: C.sub, fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+          Skip
+        </button>
+      </div>
+
+      {/* Illustration */}
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 32 }}>
+        <div key={slide} className="fade-up" style={{
+          width: 120, height: 120, borderRadius: 36,
+          background: s.accent + "18", border: `2px solid ${s.accent}33`,
+          display: "flex", alignItems: "center", justifyContent: "center", fontSize: 56,
+        }}>{s.emoji}</div>
+
+        <div key={slide + "t"} className="fade-up" style={{ textAlign: "center" }}>
+          <div style={{ color: C.text, fontSize: 26, fontWeight: 900, letterSpacing: -.5, marginBottom: 12, lineHeight: 1.2 }}>{s.title}</div>
+          <div style={{ color: C.sub, fontSize: 15, lineHeight: 1.6, maxWidth: 280, margin: "0 auto" }}>{s.body}</div>
+        </div>
+      </div>
+
+      {/* Dots */}
+      <div style={{ display: "flex", justifyContent: "center", gap: 8, marginBottom: 32 }}>
+        {SLIDES.map((_, i) => (
+          <div key={i} onClick={() => setSlide(i)} style={{
+            width: i === slide ? 24 : 8, height: 8, borderRadius: 4,
+            background: i === slide ? s.accent : C.muted,
+            transition: "all .3s ease", cursor: "pointer",
+          }} />
+        ))}
+      </div>
+
+      <Btn onClick={isLast ? onDone : () => setSlide(slide + 1)}>
+        {isLast ? "Get Started" : "Continue"}
+      </Btn>
+    </div>
+  );
+}
+
+// ─── AUTH SCREENS ─────────────────────────────────────────────────────────────
+function AuthScreen({ onDone }) {
+  const [mode, setMode] = useState("signup"); // signup | login | otp
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [otp, setOtp] = useState(["", "", "", "", "", ""]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const otpRefs = useRef([]);
+
+  const fakeOtp = async () => {
+    setError("");
+    if (mode === "signup" && !name.trim()) { setError("Please enter your name"); return; }
+    if (phone.length < 10) { setError("Enter a valid 10-digit number"); return; }
+    setLoading(true);
+    await new Promise(r => setTimeout(r, 1200));
+    setLoading(false);
+    setMode("otp");
+  };
+
+  const fakeVerify = async () => {
+    const code = otp.join("");
+    if (code.length < 6) { setError("Enter all 6 digits"); return; }
+    setLoading(true);
+    await new Promise(r => setTimeout(r, 1000));
+    setLoading(false);
+    onDone(name || "Friend");
+  };
+
+  // Paste support: if user pastes 6 digits into first box, fill all
+  const handleOtpChange = (i, e) => {
+    const raw = e.target.value.replace(/\D/g, "");
+    if (raw.length > 1) {
+      // handle paste
+      const digits = raw.slice(0, 6).split("");
+      const next = ["", "", "", "", "", ""];
+      digits.forEach((d, idx) => { next[idx] = d; });
+      setOtp(next);
+      otpRefs.current[Math.min(digits.length, 5)]?.focus();
+      return;
+    }
+    const next = [...otp];
+    next[i] = raw;
+    setOtp(next);
+    if (raw && i < 5) otpRefs.current[i + 1]?.focus();
+  };
+
+  const handleOtpKeyDown = (i, e) => {
+    if (e.key === "Backspace" && !otp[i] && i > 0) {
+      const next = [...otp]; next[i - 1] = "";
+      setOtp(next);
+      otpRefs.current[i - 1]?.focus();
+    }
+  };
+
+  const switchMode = () => {
+    setMode(mode === "signup" ? "login" : "signup");
+    setError(""); setName(""); setPhone("");
+  };
+
+  return (
+    <div style={{ minHeight: "100vh", background: C.bg, padding: "52px 24px 40px", display: "flex", flexDirection: "column" }}>
+      {/* Logo */}
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 44 }}>
+        <div style={{ width: 40, height: 40, borderRadius: 12, background: `linear-gradient(135deg, ${C.accent}, ${C.blue})`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>💸</div>
+        <div>
+          <div style={{ color: C.text, fontWeight: 900, fontSize: 17 }}>SmartSpend</div>
+          <BetaBadge />
+        </div>
+      </div>
+
+      {mode !== "otp" ? (
+        <div className="fade-in">
+          <div style={{ color: C.text, fontSize: 26, fontWeight: 900, letterSpacing: -.5, marginBottom: 6 }}>
+            {mode === "signup" ? "Create account" : "Welcome back"}
+          </div>
+          <div style={{ color: C.sub, fontSize: 14, marginBottom: 32 }}>
+            {mode === "signup" ? "Takes 2 minutes to get started." : "Enter your number to sign in."}
+          </div>
+
+          <Input label="FULL NAME" placeholder="e.g. Rahul Mehta" value={name} onChange={e => setName(e.target.value)} />
+          <Input label="MOBILE NUMBER" placeholder="98765 43210" value={phone}
+            onChange={e => setPhone(e.target.value.replace(/\D/, "").slice(0, 10))}
+            type="tel" inputMode="numeric"
+          />
+
+          {error && <div style={{ color: C.red, fontSize: 13, marginBottom: 10, marginTop: -4 }}>{error}</div>}
+
+          <div style={{ marginTop: 12, marginBottom: 20 }}>
+            <Btn onClick={fakeOtp} disabled={loading}>
+              {loading
+                ? <span style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}><Spinner /> Sending OTP...</span>
+                : "Send OTP"}
+            </Btn>
+          </div>
+
+          <div style={{ textAlign: "center" }}>
+            <span style={{ color: C.sub, fontSize: 13 }}>{mode === "signup" ? "Already have an account? " : "New here? "}</span>
+            <button onClick={switchMode}
+              style={{ background: "none", border: "none", color: C.accent, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+              {mode === "signup" ? "Sign in" : "Create account"}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="fade-in">
+          <button onClick={() => { setMode("signup"); setOtp(["","","","","",""]); setError(""); }}
+            style={{ background: "none", border: "none", color: C.sub, fontSize: 13, cursor: "pointer", marginBottom: 28, display: "flex", alignItems: "center", gap: 4 }}>
+            ← Back
+          </button>
+          <div style={{ color: C.text, fontSize: 26, fontWeight: 900, letterSpacing: -.5, marginBottom: 6 }}>Enter OTP</div>
+          <div style={{ color: C.sub, fontSize: 14, marginBottom: 32 }}>Sent to +91 {phone}</div>
+
+          {/* OTP boxes — fixed width so they never overflow */}
+          <div style={{ display: "flex", gap: 6, marginBottom: 10, width: "100%" }}>
+            {otp.map((v, i) => (
+              <input
+                key={i}
+                ref={el => otpRefs.current[i] = el}
+                value={v}
+                onChange={e => handleOtpChange(i, e)}
+                onKeyDown={e => handleOtpKeyDown(i, e)}
+                maxLength={6}
+                inputMode="numeric"
+                style={{
+                  width: 0, flex: 1,
+                  height: 48, textAlign: "center", fontSize: 20, fontWeight: 800,
+                  background: C.card,
+                  border: `1.5px solid ${v ? C.accent : C.cardBorder}`,
+                  borderRadius: 10, color: C.text, outline: "none",
+                  transition: "border-color .15s",
+                  minWidth: 0,
+                }}
+              />
+            ))}
+          </div>
+
+          <div style={{ color: C.sub, fontSize: 12, marginBottom: 24 }}>
+            Didn't receive it?{" "}
+            <button style={{ background: "none", border: "none", color: C.accent, fontWeight: 700, cursor: "pointer", fontSize: 12 }}>Resend</button>
+          </div>
+
+          {error && <div style={{ color: C.red, fontSize: 13, marginBottom: 10 }}>{error}</div>}
+
+          <Btn onClick={fakeVerify} disabled={loading}>
+            {loading
+              ? <span style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}><Spinner /> Verifying...</span>
+              : "Verify & Continue"}
+          </Btn>
+
+          <div style={{ marginTop: 16, padding: 12, background: C.greenDim, border: `1px solid ${C.green}33`, borderRadius: 12 }}>
+            <div style={{ color: C.green, fontSize: 12, fontWeight: 600 }}>💡 Beta tip: type any 6 digits to continue</div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── SETUP SCREEN ─────────────────────────────────────────────────────────────
+function SetupScreen({ name, onDone }) {
+  const [step, setStep] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [permsGranted, setPermsGranted] = useState(false);
+
+  // Step 0 — income + UPI
+  const [income, setIncome] = useState("");
+  const [upi, setUpi] = useState("");
+
+  // Step 1 — monthly fixed expenses
+  const [rent, setRent] = useState("");
+  const [transport, setTransport] = useState("");
+  const [utilities, setUtilities] = useState("");
+  const [emi, setEmi] = useState("");
+
+  // Step 2 — variable / lifestyle
+  const [food, setFood] = useState("");
+  const [entertainment, setEntertainment] = useState("");
+  const [shopping, setShopping] = useState("");
+  const [investments, setInvestments] = useState("");
+
+  const TOTAL_STEPS = 4;
+
+  const firstName = name?.split(" ")[0] || "there";
+
+  const next = () => setStep(s => s + 1);
+  const back = () => setStep(s => s - 1);
+
+  const grantPerms = async () => {
+    setLoading(true);
+    await new Promise(r => setTimeout(r, 900));
+    setPermsGranted(true);
+    setLoading(false);
+  };
+
+  const finish = async () => {
+    setLoading(true);
+    await new Promise(r => setTimeout(r, 700));
+    onDone({
+      income: parseInt(income) || 0,
+      upi,
+      expenses: {
+        rent: parseInt(rent) || 0,
+        transport: parseInt(transport) || 0,
+        utilities: parseInt(utilities) || 0,
+        emi: parseInt(emi) || 0,
+        food: parseInt(food) || 0,
+        entertainment: parseInt(entertainment) || 0,
+        shopping: parseInt(shopping) || 0,
+        investments: parseInt(investments) || 0,
+      }
+    });
+  };
+
+  const expField = (label, placeholder, value, onChange, icon) => (
+    <div style={{ marginBottom: 10 }}>
+      <div style={{ color: C.sub, fontSize: 11, fontWeight: 700, letterSpacing: .3, marginBottom: 5, display: "flex", alignItems: "center", gap: 5 }}>
+        <span>{icon}</span> {label}
+      </div>
+      <div style={{ position: "relative" }}>
+        <span style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: C.sub, fontSize: 15, fontWeight: 600 }}>₹</span>
+        <input
+          placeholder={placeholder}
+          value={value}
+          onChange={e => onChange(e.target.value.replace(/\D/, ""))}
+          type="tel" inputMode="numeric"
+          style={{
+            width: "100%", background: C.card, border: `1px solid ${C.cardBorder}`,
+            borderRadius: 12, padding: "12px 12px 12px 30px",
+            color: C.text, fontSize: 15, outline: "none",
+          }}
+          onFocus={e => e.target.style.borderColor = C.accent}
+          onBlur={e => e.target.style.borderColor = C.cardBorder}
+        />
+      </div>
+    </div>
+  );
+
+  const steps = [
+    {
+      title: `Hey ${firstName}! 👋`,
+      sub: "Let's learn about your income first.",
+      content: (
+        <div>
+          <div style={{ marginBottom: 10 }}>
+            <div style={{ color: C.sub, fontSize: 11, fontWeight: 700, letterSpacing: .3, marginBottom: 5 }}>💰 MONTHLY INCOME (TAKE-HOME)</div>
+            <div style={{ position: "relative" }}>
+              <span style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: C.sub, fontSize: 15, fontWeight: 600 }}>₹</span>
+              <input placeholder="e.g. 45000" value={income}
+                onChange={e => setIncome(e.target.value.replace(/\D/, ""))}
+                type="tel" inputMode="numeric"
+                style={{ width: "100%", background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 12, padding: "12px 12px 12px 30px", color: C.text, fontSize: 15, outline: "none" }}
+                onFocus={e => e.target.style.borderColor = C.accent}
+                onBlur={e => e.target.style.borderColor = C.cardBorder}
+              />
+            </div>
+          </div>
+          <Input label="📲 YOUR UPI ID (OPTIONAL)" placeholder="name@okaxis" value={upi} onChange={e => setUpi(e.target.value)} />
+          <div style={{ background: C.accentDim, border: `1px solid ${C.accentBorder}`, borderRadius: 12, padding: 12, marginTop: 4 }}>
+            <div style={{ color: C.accent, fontSize: 12, lineHeight: 1.5 }}>This helps SmartSpend calculate your savings rate and forecast your goals accurately.</div>
+          </div>
+        </div>
+      ),
+      canNext: !!income,
+      btnLabel: "Next →",
+      onBtn: next,
+    },
+    {
+      title: "Fixed expenses",
+      sub: "What do you regularly pay every month?",
+      content: (
+        <div>
+          {expField("RENT / PG / HOME LOAN EMI", "e.g. 8500", rent, setRent, "🏠")}
+          {expField("TRANSPORT (FUEL, METRO, COMMUTE)", "e.g. 1200", transport, setTransport, "🚗")}
+          {expField("UTILITIES (ELECTRICITY, WIFI, GAS)", "e.g. 1500", utilities, setUtilities, "⚡")}
+          {expField("OTHER EMIS (LOANS, INSURANCE)", "e.g. 3000", emi, setEmi, "📋")}
+          <div style={{ color: C.sub, fontSize: 12, marginTop: 4 }}>Leave blank if not applicable.</div>
+        </div>
+      ),
+      canNext: true,
+      btnLabel: "Next →",
+      onBtn: next,
+    },
+    {
+      title: "Lifestyle spending",
+      sub: "Rough monthly spend on these is fine.",
+      content: (
+        <div>
+          {expField("FOOD (GROCERIES + EATING OUT)", "e.g. 4000", food, setFood, "🍔")}
+          {expField("ENTERTAINMENT (OTT, OUTINGS)", "e.g. 1000", entertainment, setEntertainment, "🎬")}
+          {expField("SHOPPING (CLOTHES, ONLINE, ETC.)", "e.g. 2000", shopping, setShopping, "🛍️")}
+          {expField("INVESTMENTS (SIP, STOCKS, PPF)", "e.g. 5000", investments, setInvestments, "📈")}
+          <div style={{ color: C.sub, fontSize: 12, marginTop: 4 }}>SmartSpend will refine these from your actual spending.</div>
+        </div>
+      ),
+      canNext: true,
+      btnLabel: "Next →",
+      onBtn: next,
+    },
+    {
+      title: "One last thing",
+      sub: "Allow SmartSpend to detect transactions automatically.",
+      content: (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {[
+            { icon: "📩", label: "Read SMS", desc: "Detect bank & UPI transaction alerts", granted: permsGranted },
+            { icon: "🔔", label: "Send Notifications", desc: "Quick-reply prompts when you spend", granted: permsGranted },
+            { icon: "🔒", label: "Data stays on your phone", desc: "We never sell or share your data", granted: true },
+          ].map((p, i) => (
+            <div key={i} style={{
+              background: C.card, border: `1px solid ${p.granted ? C.green + "55" : C.cardBorder}`,
+              borderRadius: 14, padding: "13px 14px",
+              display: "flex", alignItems: "center", gap: 12, transition: "border-color .3s",
+            }}>
+              <span style={{ fontSize: 22 }}>{p.icon}</span>
+              <div style={{ flex: 1 }}>
+                <div style={{ color: C.text, fontWeight: 600, fontSize: 14 }}>{p.label}</div>
+                <div style={{ color: C.sub, fontSize: 12 }}>{p.desc}</div>
+              </div>
+              {p.granted
+                ? <div style={{ width: 22, height: 22, borderRadius: "50%", background: C.green + "22", display: "flex", alignItems: "center", justifyContent: "center", color: C.green, fontSize: 12, fontWeight: 800 }}>✓</div>
+                : <div style={{ color: C.mutedText, fontSize: 11, fontWeight: 600 }}>Pending</div>}
+            </div>
+          ))}
+        </div>
+      ),
+      canNext: true,
+      btnLabel: permsGranted ? "All set — Let's go! 🚀" : (loading ? "Requesting..." : "Grant Permissions"),
+      onBtn: permsGranted ? finish : grantPerms,
+      secondaryLabel: "Skip for now",
+      onSecondary: finish,
+    },
+  ];
+
+  const s = steps[step];
+
+  return (
+    <div style={{ minHeight: "100vh", background: C.bg, padding: "52px 24px 40px", display: "flex", flexDirection: "column" }}>
+      {/* Progress bar */}
+      <div style={{ display: "flex", gap: 5, marginBottom: 36 }}>
+        {steps.map((_, i) => (
+          <div key={i} style={{ flex: 1, height: 3, borderRadius: 3, background: i <= step ? C.accent : C.muted, transition: "background .3s" }} />
+        ))}
+      </div>
+
+      {/* Back button */}
+      {step > 0 && (
+        <button onClick={back} style={{ background: "none", border: "none", color: C.sub, fontSize: 13, cursor: "pointer", marginBottom: 20, display: "flex", alignItems: "center", gap: 4, alignSelf: "flex-start" }}>
+          ← Back
+        </button>
+      )}
+
+      <div className="fade-in" key={step} style={{ flex: 1, display: "flex", flexDirection: "column", overflowY: "auto" }}>
+        <div style={{ color: C.text, fontSize: 24, fontWeight: 900, letterSpacing: -.5, marginBottom: 6 }}>{s.title}</div>
+        <div style={{ color: C.sub, fontSize: 14, marginBottom: 24 }}>{s.sub}</div>
+        <div style={{ flex: 1 }}>{s.content}</div>
+      </div>
+
+      <div style={{ marginTop: 20 }}>
+        <Btn onClick={s.onBtn} disabled={loading || !s.canNext}>
+          {loading
+            ? <span style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}><Spinner /> Please wait...</span>
+            : s.btnLabel}
+        </Btn>
+        {s.secondaryLabel && (
+          <button onClick={s.onSecondary} style={{ background: "none", border: "none", color: C.sub, fontSize: 13, width: "100%", padding: "11px", cursor: "pointer", marginTop: 2 }}>
+            {s.secondaryLabel}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── HOME SCREEN ──────────────────────────────────────────────────────────────
+function HomeScreen({ transactions, goals, user }) {
+  const income = user.income || 45000;
+  const expenses = transactions.filter(t => t.type !== "Investment").reduce((s, t) => s + t.amount, 0);
+  const investments = transactions.filter(t => t.type === "Investment").reduce((s, t) => s + t.amount, 0);
+  const savings = income - expenses - investments;
+  const savingsRate = Math.round((savings / income) * 100);
+
+  return (
+    <div style={{ paddingBottom: 90, overflowY: "auto", height: "100vh" }}>
+      {/* Header */}
+      <div style={{ padding: "52px 20px 0", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+        <div>
+          <div style={{ color: C.sub, fontSize: 12, fontWeight: 700, letterSpacing: .8, marginBottom: 2 }}>JUNE 2026</div>
+          <div style={{ color: C.text, fontSize: 22, fontWeight: 900 }}>Hi, {user.name?.split(" ")[0] || "there"} 👋</div>
+        </div>
+        <ScoreRing score={74} />
+      </div>
+
+      {/* Balance Card */}
+      <div style={{ margin: "20px 16px 0" }}>
+        <Card glow style={{ background: `linear-gradient(145deg, #1A1530, #131320)`, padding: "20px" }}>
+          <div style={{ color: C.sub, fontSize: 11, fontWeight: 700, letterSpacing: .8, marginBottom: 6 }}>MONTHLY SAVINGS</div>
+          <div style={{ color: C.text, fontSize: 36, fontWeight: 900, letterSpacing: -1, marginBottom: 4 }}>{fmt(savings)}</div>
+          <ProgressBar pct={savingsRate} color={C.green} />
+          <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6 }}>
+            <span style={{ color: C.sub, fontSize: 12 }}>Savings rate</span>
+            <span style={{ color: C.green, fontWeight: 700, fontSize: 12 }}>{savingsRate}%</span>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginTop: 18, paddingTop: 16, borderTop: `1px solid ${C.cardBorder}` }}>
+            {[
+              { label: "Income", val: income, color: C.green },
+              { label: "Spent", val: expenses, color: C.red },
+              { label: "Invested", val: investments, color: C.accent },
+            ].map(item => (
+              <div key={item.label}>
+                <div style={{ color: item.color, fontSize: 15, fontWeight: 800 }}>{fmt(item.val)}</div>
+                <div style={{ color: C.sub, fontSize: 11, marginTop: 2 }}>{item.label}</div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+
+      {/* Quick Goals */}
+      <div style={{ padding: "20px 16px 0" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <span style={{ color: C.text, fontWeight: 800, fontSize: 15 }}>Goals</span>
+          <Tag color={C.accent}>{goals.length} active</Tag>
+        </div>
+        {goals.slice(0, 2).map(g => {
+          const pct = Math.round((g.saved / g.target) * 100);
+          return (
+            <Card key={g.id} style={{ marginBottom: 10, padding: "13px 14px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <span style={{ fontSize: 20 }}>{g.emoji}</span>
+                  <div>
+                    <div style={{ color: C.text, fontWeight: 700, fontSize: 14 }}>{g.name}</div>
+                    <div style={{ color: C.sub, fontSize: 11 }}>{fmt(g.saved)} of {fmt(g.target)}</div>
+                  </div>
+                </div>
+                <div style={{ color: C.accent, fontWeight: 900, fontSize: 16 }}>{pct}%</div>
+              </div>
+              <ProgressBar pct={pct} />
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* Recent Transactions */}
+      <div style={{ padding: "20px 16px 0" }}>
+        <div style={{ color: C.text, fontWeight: 800, fontSize: 15, marginBottom: 14 }}>Recent</div>
+        {transactions.slice(0, 6).map((tx, i) => (
+          <div key={tx.id} style={{
+            display: "flex", justifyContent: "space-between", alignItems: "center",
+            padding: "11px 0", borderBottom: i < 5 ? `1px solid ${C.cardBorder}44` : "none",
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <div style={{
+                width: 40, height: 40, borderRadius: 12,
+                background: (catColor[tx.category] || C.sub) + "18",
+                display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, flexShrink: 0,
+              }}>
+                {catIcon[tx.category] || "📦"}
+              </div>
+              <div>
+                <div style={{ color: C.text, fontSize: 14, fontWeight: 600 }}>{tx.item}</div>
+                <div style={{ color: C.sub, fontSize: 11, marginTop: 1 }}>{tx.date} · {tx.merchant}</div>
+              </div>
+            </div>
+            <div style={{ textAlign: "right" }}>
+              <div style={{ color: tx.type === "Investment" ? C.accent : C.red, fontSize: 14, fontWeight: 700 }}>−{fmt(tx.amount)}</div>
+              <div style={{ marginTop: 3 }}>
+                <Tag color={tx.type === "Need" ? C.blue : tx.type === "Want" ? C.amber : C.green}>{tx.type}</Tag>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── ANALYTICS SCREEN ─────────────────────────────────────────────────────────
+function AnalyticsScreen({ transactions }) {
+  const catTotals = {};
+  transactions.forEach(tx => { catTotals[tx.category] = (catTotals[tx.category] || 0) + tx.amount; });
+  const sorted = Object.entries(catTotals).sort((a, b) => b[1] - a[1]);
+  const maxVal = sorted[0]?.[1] || 1;
+
+  const need = transactions.filter(t => t.type === "Need").reduce((s, t) => s + t.amount, 0);
+  const want = transactions.filter(t => t.type === "Want").reduce((s, t) => s + t.amount, 0);
+  const inv = transactions.filter(t => t.type === "Investment").reduce((s, t) => s + t.amount, 0);
+  const total = need + want + inv;
+
+  const [regretDone, setRegretDone] = useState(false);
+
+  return (
+    <div style={{ paddingBottom: 90, overflowY: "auto", height: "100vh", padding: "52px 16px 90px" }}>
+      <div style={{ color: C.text, fontSize: 22, fontWeight: 900, marginBottom: 4 }}>Insights</div>
+      <div style={{ color: C.sub, fontSize: 13, marginBottom: 20 }}>June 2026 · {transactions.length} transactions</div>
+
+      {/* Breakdown */}
+      <Card style={{ marginBottom: 12 }}>
+        <div style={{ color: C.text, fontWeight: 800, marginBottom: 14, fontSize: 14 }}>Spending Breakdown</div>
+        <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+          {[
+            { label: "Needs", val: need, color: C.blue },
+            { label: "Wants", val: want, color: C.amber },
+            { label: "Invest", val: inv, color: C.green },
+          ].map(item => (
+            <div key={item.label} style={{
+              flex: Math.round((item.val / total) * 10) || 1,
+              background: item.color + "18", border: `1px solid ${item.color}33`,
+              borderRadius: 12, padding: "10px 10px", minWidth: 58,
+            }}>
+              <div style={{ color: item.color, fontWeight: 900, fontSize: 16 }}>{Math.round((item.val / total) * 100)}%</div>
+              <div style={{ color: C.sub, fontSize: 10, marginTop: 1 }}>{item.label}</div>
+              <div style={{ color: C.text, fontSize: 11, fontWeight: 700, marginTop: 3 }}>{fmt(item.val)}</div>
+            </div>
+          ))}
+        </div>
+        <div style={{ display: "flex", borderRadius: 6, overflow: "hidden", height: 8 }}>
+          {[{ v: need, c: C.blue }, { v: want, c: C.amber }, { v: inv, c: C.green }].map((x, i) => (
+            <div key={i} style={{ flex: x.v, background: x.c }} />
+          ))}
+        </div>
+      </Card>
+
+      {/* Category Bars */}
+      <Card style={{ marginBottom: 12 }}>
+        <div style={{ color: C.text, fontWeight: 800, marginBottom: 14, fontSize: 14 }}>By Category</div>
+        {sorted.map(([cat, val]) => (
+          <div key={cat} style={{ marginBottom: 12 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 5 }}>
+              <span style={{ color: C.sub, fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}>
+                <span>{catIcon[cat] || "📦"}</span> {cat}
+              </span>
+              <span style={{ color: C.text, fontSize: 12, fontWeight: 700 }}>{fmt(val)}</span>
+            </div>
+            <ProgressBar pct={(val / maxVal) * 100} color={catColor[cat] || C.sub} height={6} />
+          </div>
+        ))}
+      </Card>
+
+      {/* AI Insights */}
+      <Card style={{ marginBottom: 12, border: `1px solid ${C.accentBorder}` }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 14 }}>
+          <span style={{ color: C.accent, fontSize: 14 }}>✦</span>
+          <span style={{ color: C.text, fontWeight: 800, fontSize: 14 }}>AI Insights</span>
+          <BetaBadge />
+        </div>
+        {[
+          { icon: "📦", text: "Food delivery spending is up 18% vs last month", color: C.amber },
+          { icon: "✅", text: "Your savings rate improved by 12% vs last month", color: C.green },
+          { icon: "⚠️", text: "Entertainment is above your 6-month average", color: C.red },
+          { icon: "📈", text: "On track to save ₹1.2L this year at current rate", color: C.blue },
+        ].map((ins, i, arr) => (
+          <div key={i} style={{
+            display: "flex", gap: 10, alignItems: "flex-start",
+            padding: "11px 0",
+            borderBottom: i < arr.length - 1 ? `1px solid ${C.cardBorder}` : "none",
+          }}>
+            <span style={{ fontSize: 16 }}>{ins.icon}</span>
+            <span style={{ color: C.sub, fontSize: 13, lineHeight: 1.5 }}>{ins.text}</span>
+          </div>
+        ))}
+      </Card>
+
+      {/* Regret Tracker */}
+      {!regretDone ? (
+        <Card style={{ border: `1px solid ${C.amber}33`, background: C.amberDim }}>
+          <div style={{ color: C.text, fontWeight: 800, marginBottom: 4 }}>🤔 Regret Tracker</div>
+          <div style={{ color: C.sub, fontSize: 13, marginBottom: 14 }}>You spent ₹500 on Myntra 3 days ago. Was it worth it?</div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button onClick={() => setRegretDone(true)} style={{ flex: 1, background: C.greenDim, border: `1px solid ${C.green}44`, borderRadius: 10, color: C.green, padding: "10px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>👍 Worth it</button>
+            <button onClick={() => setRegretDone(true)} style={{ flex: 1, background: C.redDim, border: `1px solid ${C.red}44`, borderRadius: 10, color: C.red, padding: "10px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>👎 Regret it</button>
+          </div>
+        </Card>
+      ) : (
+        <Card style={{ border: `1px solid ${C.green}33` }}>
+          <div style={{ color: C.green, fontWeight: 700 }}>✓ Logged! Your coach will factor this in.</div>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+// ─── GOALS SCREEN ─────────────────────────────────────────────────────────────
+function GoalsScreen({ goals, setGoals }) {
+  const [showAdd, setShowAdd] = useState(false);
+  const [form, setForm] = useState({ name: "", target: "", emoji: "🎯" });
+  const EMOJIS = ["💻", "📱", "🏠", "🚗", "✈️", "🎓", "🛡️", "💍", "🎯", "🏋️", "📷", "🎸"];
+
+  const add = () => {
+    if (!form.name || !form.target) return;
+    setGoals(prev => [...prev, { id: Date.now(), name: form.name, target: parseInt(form.target), saved: 0, emoji: form.emoji }]);
+    setForm({ name: "", target: "", emoji: "🎯" });
+    setShowAdd(false);
+  };
+
+  return (
+    <div style={{ paddingBottom: 90, overflowY: "auto", height: "100vh", padding: "52px 16px 90px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+        <div>
+          <div style={{ color: C.text, fontSize: 22, fontWeight: 900 }}>Goals</div>
+          <div style={{ color: C.sub, fontSize: 13 }}>{goals.length} active</div>
+        </div>
+        <button onClick={() => setShowAdd(!showAdd)} style={{
+          width: 40, height: 40, borderRadius: 12, background: C.accent, border: "none",
+          color: "#fff", fontSize: 22, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+          fontWeight: 300,
+        }}>+</button>
+      </div>
+
+      {showAdd && (
+        <Card style={{ marginBottom: 16 }} className="fade-up">
+          <div style={{ color: C.text, fontWeight: 800, marginBottom: 12 }}>New Goal</div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 14 }}>
+            {EMOJIS.map(e => (
+              <button key={e} onClick={() => setForm({ ...form, emoji: e })} style={{
+                width: 38, height: 38, borderRadius: 10, fontSize: 20,
+                background: form.emoji === e ? C.accent + "33" : C.muted,
+                border: `1.5px solid ${form.emoji === e ? C.accent : "transparent"}`,
+                cursor: "pointer",
+              }}>{e}</button>
+            ))}
+          </div>
+          <Input placeholder="Goal name (e.g. Laptop)" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
+          <Input placeholder="Target amount (₹)" type="tel" inputMode="numeric" value={form.target} onChange={e => setForm({ ...form, target: e.target.value.replace(/\D/, "") })} />
+          <Btn onClick={add}>Add Goal</Btn>
+        </Card>
+      )}
+
+      {goals.map(g => {
+        const pct = Math.round((g.saved / g.target) * 100);
+        const months = Math.ceil((g.target - g.saved) / 5000);
+        return (
+          <Card key={g.id} style={{ marginBottom: 12, padding: "16px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <div style={{ width: 46, height: 46, borderRadius: 14, background: C.accentDim, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22 }}>{g.emoji}</div>
+                <div>
+                  <div style={{ color: C.text, fontWeight: 800, fontSize: 16 }}>{g.name}</div>
+                  <div style={{ color: C.sub, fontSize: 11, marginTop: 2 }}>~{months} months at current rate</div>
+                </div>
+              </div>
+              <div style={{ textAlign: "right" }}>
+                <div style={{ color: C.accent, fontSize: 22, fontWeight: 900 }}>{pct}%</div>
+              </div>
+            </div>
+            <ProgressBar pct={pct} />
+            <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6 }}>
+              <span style={{ color: C.sub, fontSize: 12 }}>{fmt(g.saved)} saved</span>
+              <span style={{ color: C.sub, fontSize: 12 }}>{fmt(g.target)} goal</span>
+            </div>
+          </Card>
+        );
+      })}
+
+      <Card style={{ border: `1px solid ${C.accentBorder}`, background: `linear-gradient(135deg, ${C.accentDim}, ${C.blueDim})` }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 10 }}>
+          <span style={{ color: C.accent }}>✦</span>
+          <span style={{ color: C.accent, fontWeight: 800, fontSize: 12, letterSpacing: .5 }}>AI FORECAST</span>
+        </div>
+        <div style={{ color: C.text, fontSize: 14, lineHeight: 1.7 }}>
+          You'll hit your <span style={{ color: C.amber, fontWeight: 700 }}>Laptop goal</span> in <span style={{ color: C.green, fontWeight: 700 }}>~4 months</span>. Cut ₹500/month on food delivery to get there <span style={{ color: C.green, fontWeight: 700 }}>2 weeks sooner</span>.
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+// ─── COACH SCREEN ─────────────────────────────────────────────────────────────
+function CoachScreen({ user, transactions }) {
+  const [msgs, setMsgs] = useState([
+    { role: "assistant", text: `Hey ${user.name?.split(" ")[0] || "there"}! 👋 I've looked at your June spending. You're saving ${Math.round(((user.income - transactions.reduce((s, t) => t.type !== "Investment" ? s + t.amount : s, 0)) / user.income) * 100)}% of your income — that's solid. What would you like to work on?` }
+  ]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const endRef = useRef(null);
+
+  const income = user.income || 45000;
+  const expenses = transactions.filter(t => t.type !== "Investment").reduce((s, t) => s + t.amount, 0);
+  const investments = transactions.filter(t => t.type === "Investment").reduce((s, t) => s + t.amount, 0);
+  const savings = income - expenses - investments;
+  const savingsRate = Math.round((savings / income) * 100);
+
+  const ctx = `User: ${user.name}. Monthly income: ₹${income}. Expenses: ₹${expenses}. Savings: ₹${savings} (${savingsRate}%). Investments: ₹${investments}. Goals: Laptop ₹50k (64%), Emergency Fund ₹1L (45%), Phone ₹25k (34%). Savings score: 74/100. Regret pattern: late-night online shopping.`;
+
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, loading]);
+
+  const send = async () => {
+    if (!input.trim() || loading) return;
+    const text = input.trim();
+    setInput("");
+    setMsgs(prev => [...prev, { role: "user", text }]);
+    setLoading(true);
+
+    try {
+      const history = [...msgs, { role: "user", text }].map(m => ({
+        role: m.role, content: m.text,
+      }));
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-6", max_tokens: 1000,
+          system: `You are SmartSpend's AI financial coach inside a mobile app. Be concise (2–4 sentences), warm, and specific. Use the user's real data. Never be preachy or repeat yourself. Use ₹ for currency. Here's the user's live financial data:\n\n${ctx}`,
+          messages: history,
+        }),
+      });
+      const data = await res.json();
+      const reply = data.content?.map(b => b.text || "").join("") || "Hmm, I couldn't process that. Try again!";
+      setMsgs(prev => [...prev, { role: "assistant", text: reply }]);
+    } catch {
+      setMsgs(prev => [...prev, { role: "assistant", text: "Something went wrong. Check your connection." }]);
+    }
+    setLoading(false);
+  };
+
+  const CHIPS = ["How am I doing?", "Cut my wants", "Laptop ETA", "Boost my score"];
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: "100vh", background: C.bg }}>
+      {/* Header */}
+      <div style={{ padding: "52px 16px 12px", borderBottom: `1px solid ${C.cardBorder}`, flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ width: 40, height: 40, borderRadius: 12, background: `linear-gradient(135deg, ${C.accent}, ${C.blue})`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>✦</div>
+          <div>
+            <div style={{ color: C.text, fontSize: 16, fontWeight: 800 }}>AI Coach</div>
+            <div style={{ color: C.sub, fontSize: 11 }}>Knows your spending · <BetaBadge /></div>
+          </div>
+        </div>
+      </div>
+
+      {/* Quick chips */}
+      <div style={{ padding: "10px 16px", display: "flex", gap: 8, overflowX: "auto", flexShrink: 0 }}>
+        {CHIPS.map(c => (
+          <button key={c} onClick={() => setInput(c)} style={{
+            background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: 20,
+            color: C.sub, fontSize: 12, fontWeight: 600, padding: "6px 13px", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0,
+          }}>{c}</button>
+        ))}
+      </div>
+
+      {/* Messages */}
+      <div style={{ flex: 1, overflowY: "auto", padding: "12px 16px", display: "flex", flexDirection: "column", gap: 12 }}>
+        {msgs.map((m, i) => (
+          <div key={i} style={{ display: "flex", justifyContent: m.role === "user" ? "flex-end" : "flex-start" }}>
+            <div style={{
+              maxWidth: "80%",
+              background: m.role === "user" ? `linear-gradient(135deg, ${C.accent}, ${C.blue})` : C.card,
+              border: m.role === "assistant" ? `1px solid ${C.cardBorder}` : "none",
+              borderRadius: m.role === "user" ? "18px 18px 4px 18px" : "18px 18px 18px 4px",
+              padding: "11px 14px", color: C.text, fontSize: 14, lineHeight: 1.6,
+            }}>
+              {m.role === "assistant" && (
+                <div style={{ color: C.accent, fontSize: 10, fontWeight: 800, letterSpacing: .8, marginBottom: 4 }}>✦ COACH</div>
+              )}
+              {m.text}
+            </div>
+          </div>
+        ))}
+
+        {loading && (
+          <div style={{ display: "flex" }}>
+            <div style={{ background: C.card, border: `1px solid ${C.cardBorder}`, borderRadius: "18px 18px 18px 4px", padding: "13px 16px", display: "flex", gap: 4, alignItems: "center" }}>
+              {[0, 1, 2].map(i => (
+                <div key={i} style={{ width: 6, height: 6, borderRadius: "50%", background: C.accent, animation: `pulse 1s ease ${i * .2}s infinite` }} />
+              ))}
+            </div>
+          </div>
+        )}
+        <div ref={endRef} />
+      </div>
+
+      {/* Input */}
+      <div style={{
+        padding: "10px 16px 28px", borderTop: `1px solid ${C.cardBorder}`,
+        background: C.surface, display: "flex", gap: 8, flexShrink: 0,
+      }}>
+        <input value={input} onChange={e => setInput(e.target.value)}
+          onKeyDown={e => e.key === "Enter" && send()}
+          placeholder="Ask about your finances..."
+          style={{
+            flex: 1, background: C.card, border: `1px solid ${C.cardBorder}`,
+            borderRadius: 14, padding: "12px 14px", color: C.text, fontSize: 14, outline: "none",
+          }}
+        />
+        <button onClick={send} disabled={loading} style={{
+          width: 46, height: 46, borderRadius: 14, border: "none",
+          background: loading ? C.muted : C.accent,
+          color: "#fff", fontSize: 18, cursor: loading ? "default" : "pointer",
+          display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
+        }}>↑</button>
+      </div>
+    </div>
+  );
+}
+
+// ─── ROOT ─────────────────────────────────────────────────────────────────────
+export default function App() {
+  const [screen, setScreen] = useState("splash"); // splash | onboard | auth | setup | app
+  const [tab, setTab] = useState("home");
+  const [user, setUser] = useState({ name: "", income: 45000 });
+  const [transactions, setTransactions] = useState(DEMO_TXS);
+  const [goals, setGoals] = useState(DEMO_GOALS);
+  const [pendingTx, setPendingTx] = useState(null);
+  const [notifVisible, setNotifVisible] = useState(false);
+
+  // Simulate incoming transaction in app
+  useEffect(() => {
+    if (screen !== "app") return;
+    const t = setTimeout(() => {
+      setPendingTx({ amount: 249, merchant: "Swiggy" });
+      setNotifVisible(true);
+    }, 3000);
+    return () => clearTimeout(t);
+  }, [screen]);
+
+  const handleTxAnswer = (category) => {
+    const tx = {
+      id: Date.now(), date: "25 Jun", amount: pendingTx.amount,
+      item: category, category,
+      type: category === "Investment" ? "Investment" : ["Food", "Transport", "Rent"].includes(category) ? "Need" : "Want",
+      merchant: pendingTx.merchant, ts: Date.now(),
+    };
+    setTransactions(prev => [tx, ...prev]);
+    setNotifVisible(false); setPendingTx(null);
+  };
+
+  return (
+    <div style={{
+      background: C.bg, minHeight: "100vh", color: C.text,
+      fontFamily: "'Inter', -apple-system, sans-serif",
+      maxWidth: 430, margin: "0 auto", position: "relative", overflow: "hidden",
+    }}>
+      <style>{GLOBAL_CSS}</style>
+
+      {screen === "splash" && <SplashScreen onDone={() => setScreen("onboard")} />}
+      {screen === "onboard" && <OnboardingScreen onDone={() => setScreen("auth")} />}
+      {screen === "auth" && <AuthScreen onDone={(name) => { setUser(u => ({ ...u, name })); setScreen("setup"); }} />}
+      {screen === "setup" && <SetupScreen name={user.name} onDone={(data) => { setUser(u => ({ ...u, ...data })); setScreen("app"); }} />}
+
+      {screen === "app" && (
+        <>
+          {notifVisible && pendingTx && (
+            <TxNotification tx={pendingTx} onAnswer={handleTxAnswer} onDismiss={() => setNotifVisible(false)} />
+          )}
+          <div style={{ paddingTop: notifVisible ? 130 : 0, transition: "padding-top .3s" }}>
+            {tab === "home" && <HomeScreen transactions={transactions} goals={goals} user={user} />}
+            {tab === "analytics" && <AnalyticsScreen transactions={transactions} />}
+            {tab === "goals" && <GoalsScreen goals={goals} setGoals={setGoals} />}
+            {tab === "coach" && <CoachScreen user={user} transactions={transactions} />}
+          </div>
+          <BottomNav active={tab} setActive={setTab} />
+        </>
+      )}
+    </div>
+  );
+}
